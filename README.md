@@ -110,7 +110,7 @@ The repo folder is organized as follows:
 
 ### Training and eval of neural networks
 
-The datasets used for training and testing are available here: [temporary onedrive link](https://studntnu-my.sharepoint.com/:f:/g/personal/martjac_ntnu_no/IgAQOSBxnHsqQ5a6uQmmKnoiAYSI_AbHnOaYLp7_ISYtyJw?e=sIZPkA).
+The datasets used for training and testing are available here: [Hugging Face link](https://huggingface.co/datasets/ntnu-arl/nsdf_training_dataset/tree/main).
 
 Training and evaluation data are expected as HDF5 files containing an images dataset and metadata attributes such as is_depth, is_spherical, is_sim, and dmax.
 A [helper script](https://github.com/ntnu-arl/sdf-nmpc/blob/main/scripts/neural_nets/create_h5.py) combines multiple compatible HDF5 files into one virtual HDF5 dataset, splitting each source file into train/images and test/images using `ratio_test`.
