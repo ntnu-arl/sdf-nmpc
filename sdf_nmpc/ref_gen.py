@@ -9,7 +9,7 @@ class RefGen:
         self.cfg = cfg
         self.x0 = None
         self.ref = Ref(cfg)
-        self.force_yaw_current = (self.cfg.ref.yaw_mode == 'curent')
+        self.force_yaw_current = (self.cfg.ref.yaw_mode == 'current')
 
     def _reset(self):
         self.ref = Ref(self.cfg)
@@ -34,14 +34,15 @@ class RefGen:
         if self.cfg.ref.stop_and_turn.enable:
             yaw_curr = path_yaw[0]
             yaw_r = yaw_curr  # default case
-            if self.cfg.ref.yaw_mode == 'topic':
+            if self.cfg.ref.yaw_mode == 'ref':
                 yaw_r = quat2yaw(path_q[1])
             elif self.cfg.ref.yaw_mode == 'align':
                 dxy = path_p[1][:2] - self.x0[:2]
                 if np.linalg.norm(dxy) > self.cfg.ref.yaw_align_dmin:
                     yaw_r = np.arctan2(dxy[1], dxy[0])
                 yaw_r += self.cfg.ref.align_yaw_offset
-            if abs(yaw_curr - yaw_r) > self.cfg.ref.stop_and_turn.dang_min:
+            yaw_error = np.arctan2(np.sin(yaw_r - yaw_curr), np.cos(yaw_r - yaw_curr))
+            if not self.force_yaw_current and abs(yaw_error) > self.cfg.ref.stop_and_turn.dang_min:
                 ref = copy.copy(self.ref)
                 ref.p = self.x0[:3]
                 ref.v = [0,0,0]
@@ -54,13 +55,14 @@ class RefGen:
         cumulative_distances = np.insert(cumulative_distances, 0, 0)
 
         total_distance = cumulative_distances[-1]
-        if total_distance / 1e-3:
+        if total_distance > 1e-6:
             vref = min(self.cfg.ref.vref, total_distance)  # heuristic saturation of vref to avoid overshoot
 
             ## compute evenly spaced points at desired velocity
             even_distances = np.arange(0, total_distance, self.cfg.mpc.T / self.cfg.mpc.N * vref)
             for i, d in enumerate(even_distances):
-                segment_index = np.searchsorted(cumulative_distances, d) - 1
+                # Skip repeated positions, including the terminal turn-in-place pose.
+                segment_index = np.searchsorted(cumulative_distances, d, side='right') - 1
                 segment_index = max(0, min(segment_index, len(distances) - 1))
                 direction = (path_p[segment_index + 1] - path_p[segment_index]) / distances[segment_index]
                 delta_dist = (d - cumulative_distances[segment_index])
@@ -92,8 +94,14 @@ class RefGen:
 
         while len(trajectory) <= self.cfg.mpc.N:
             ref = copy.copy(self.ref)
-            ref.p = trajectory[-1].p if trajectory else path_p[-1]
-            ref.q = trajectory[-1].q if trajectory else path_q[-1]
+            ref.p = path_p[-1]
+            if self.force_yaw_current:
+                ref.q = path_q[0]
+            elif self.cfg.ref.yaw_mode == 'ref':
+                # Keep the final commanded heading after translation has ended.
+                ref.q = path_q[-1]
+            else:
+                ref.q = trajectory[-1].q if trajectory else path_q[0]
             trajectory.append(ref)
 
         return trajectory
